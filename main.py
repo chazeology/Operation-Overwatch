@@ -105,76 +105,63 @@ class Eye:
         self.iris_y = self.cy
 
         
-   
      def update(self, offset_x, offset_y, speed=0.1):
-    want_x = self.cx + max(-14, min(14, offset_x))
-    want_y = self.cy + max(-5, min(5, offset_y))
+        want_x = self.cx + max(-14, min(14, offset_x))
+        want_y = self.cy + max(-5, min(5, offset_y))
 
-    self.iris_x += (want_x - self.iris_x) * speed
-    self.iris_y += (want_y - self.iris_y) * speed
+        self.iris_x += (want_x - self.iris_x) * speed
+        self.iris_y += (want_y - self.iris_y) * speed
 
+        self.iris_x += (want_x - self.iris_x) * speed
+        self.iris_y += (want_y - self.iris_y) * speed
+    def look(self, x, y, t, n): 
+         def draw(self, surface):
+        dx = (x - self.cx) / self.eye_w
+        dy = (y - self.cy) / self.eye_h
 
-     def look(self, x, y, t, n):
-    dx = (x - self.cx) / self.eye_w
-    dy = (y - self.cy) / self.eye_h
+        eye_curve = math.sqrt(max(0.0, 1 - dx * dx))
 
-    eye_curve = math.sqrt(max(0.0, 1 - dx * dx))
+        if abs(dx) > 1 or abs(dy) > eye_curve:
+            value = 0.28 + (n - 0.5) * 0.16
+            return value, 1
 
-    if abs(dx) > 1 or abs(dy) > eye_curve:
-        value = 0.28 + (n - 0.5) * 0.16
-        return value, 1
+        if abs(dy) > eye_curve * 0.82:
+            return 0.98, 1
 
-    if abs(dy) > eye_curve * 0.82:
-        return 0.98, 1
+        dist = math.hypot(x - self.iris_x, y - self.iris_y)
 
-    dist = math.hypot(x - self.iris_x, y - self.iris_y)
+        if dist < 4:
+            return 0.0, 2
 
-    if dist < 4:
-        return 0.0, 2
+        if dist < 5.5:
+            return 0.25, 2
 
-    if dist < 5.5:
-        return 0.25, 2
+        if dist < 11:
+            angle = math.atan2(y - self.iris_y, x - self.iris_x)
+            return 0.55 + 0.35 * abs(math.sin(angle * 8 + t)), 2
 
-    if dist < 11:
-        angle = math.atan2(y - self.iris_y, x - self.iris_x)
-        return 0.55 + 0.35 * abs(math.sin(angle * 8 + t)), 2
+        return 0.55 + (n - 0.5) * 0.2, 1
 
-    return 0.55 + (n - 0.5) * 0.2, 1
+    def draw(self, surface):
+        t = pygame.time.get_ticks() / 1000
 
-
-     def draw(self, surface):
-    t = pygame.time.get_ticks() / 1000
-        glow_radius = 180
-       glow_surface = pygame.Surface((glow_radius * 2, glow_radius * 2), pygame.SRCALPHA)
-
-         for r in range(glow_radius, 0, -4):
-    alpha = int(40 * (1 - r / glow_radius))
-    pygame.draw.circle(
-        glow_surface,
-        (255, 120, 40, alpha),
-        (glow_radius, glow_radius),
-        r
-    )
-
-     surface.blit(
-    glow_surface,
-    (
-        int(self.iris_x * self.cell - glow_radius),
-        int(self.iris_y * self.cell - glow_radius)
-    )
-)
         for y in range(self.rows):
             for x in range(self.cols):
                 n = self.noise[y][x]
                 value, which = self.look(x, y, t, n)
+
                 level = max(0, min(8, int(value * 8.99)))
+
                 if level == 0:
                     continue
+
                 choices = self.sets[which][level]
                 pick = int(n * 100 + t * 4) % len(choices)
-                surface.blit(choices[pick], (x * self.cell, y * self.cell))
 
-
+                surface.blit(
+                    choices[pick],
+                    (x * self.cell, y * self.cell)
+                )
 # ------------------------------------------------------------
 # THE NIGHT SIEGE (MENU BACKGROUND)
 # ------------------------------------------------------------
@@ -1634,12 +1621,14 @@ class Archer:
                 nearest_distance = current_distance
                 target = enemy
 
-        if target is not None:
-            self.facing_left = target.x <= self.x
-            muzzle_x = self.x - 18 if self.facing_left else self.x + 18
-          arrows.append(Arrow(muzzle_x, self.y - 4, target, self.damage))
-arrow_sound.play()
-            self.timer = self.cooldown
+       if target is not None:
+    self.facing_left = target.x <= self.x
+    muzzle_x = self.x - 18 if self.facing_left else self.x + 18
+
+    arrows.append(Arrow(muzzle_x, self.y - 4, target, self.damage))
+    arrow_sound.play()
+
+    self.timer = self.cooldown
 
     def draw(self, surface, font, selected=False):
         if selected:
@@ -1744,14 +1733,16 @@ class Game:
     def collect_dead_enemies(self):
         survivors = []
         for enemy in self.enemies:
-            if enemy.is_dead():
-                 explosion_sound.play()
-                self.funds += enemy.reward
-                self.kills += 1
-                self.killstreak += 1
-            else:
-                survivors.append(enemy)
-        self.enemies = survivors
+           for enemy in self.enemies:
+    if enemy.is_dead():
+        explosion_sound.play()
+        self.funds += enemy.reward
+        self.kills += 1
+        self.killstreak += 1
+    else:
+        survivors.append(enemy)
+
+self.enemies = survivors
 
     def use_volley(self):
         if self.killstreak < KILLSTREAK_NEEDED:
@@ -1941,29 +1932,7 @@ class Game:
 
     def draw(self, surface, t, dt):
         hp_ratio = self.base.health / self.base.max_health
-        offset_x = 0
-offset_y = 0
-
-if self.shake > 0:
-    offset_x = random.randint(-int(self.shake), int(self.shake))
-    offset_y = random.randint(-int(self.shake), int(self.shake))
-    self.shake *= 0.85
-    game_surface = pygame.Surface((width, height))
-        self.map.draw_backdrop(surface, t, dt, self.killstreak, KILLSTREAK_NEEDED, hp_ratio, self.wave_active)
-
-        if self.state == "playing":
-            self.map.draw_perch_hints(game_surface, pygame.mouse.get_pos(), t, self.funds >= ARCHER_COST)
-
-        self.base.draw_health_bar(game_surface)
-        for archer in self.archers:
-            archer.draw(game_surface, self.footer_font, archer is self.selected)
-        for enemy in self.enemies:
-            enemy.draw(surface)
-        for arrow in self.arrows:
-            arrow.draw(game_surface)
-
-        self.map.draw_foreground(game_surface, t, dt, self.wave_active, self.flash)
-        surface.blit(game_surface, (offset_x, offset_y))
+       
         self.draw_hud(surface)
 
         if self.flash > 0:
@@ -2068,7 +2037,7 @@ while running:
         elif state == "menu":
             if event.type == pygame.MOUSEMOTION:
                 for i, item in enumerate(items):
-                   if item.rect.collidepoint(event.pos) and  selected != i:
+                  if item.rect.collidepoint(event.pos) and selected != i:
     click_sound.play()
     selected = i
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
