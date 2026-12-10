@@ -5,6 +5,7 @@ import random
 import sys
 
 pygame.init()
+pygame.mixer.init()
 
 # Game resolution
 width = 1920
@@ -19,7 +20,9 @@ cream = (244, 236, 218)
 silver = (214, 220, 226)
 
 ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
-
+click_sound = pygame.mixer.Sound(os.path.join(ASSETS_DIR, "click.mp3"))
+arrow_sound = pygame.mixer.Sound(os.path.join(ASSETS_DIR, "arrow.mp3"))
+explosion_sound = pygame.mixer.Sound(os.path.join(ASSETS_DIR, "explosion.mp3"))
 
 def make_radial_glow(radius, color, power=2.4):
     """Pre-renders a smooth black-to-color radial light for BLEND_RGB_ADD (zero hard edges)."""
@@ -101,37 +104,65 @@ class Eye:
         self.iris_x = self.cx
         self.iris_y = self.cy
 
-    def update(self, offset_x, offset_y, speed=0.1):
-        want_x = self.cx + max(-14, min(14, offset_x))
-        want_y = self.cy + max(-5, min(5, offset_y))
-        self.iris_x += (want_x - self.iris_x) * speed
-        self.iris_y += (want_y - self.iris_y) * speed
+        
+   
+     def update(self, offset_x, offset_y, speed=0.1):
+    want_x = self.cx + max(-14, min(14, offset_x))
+    want_y = self.cy + max(-5, min(5, offset_y))
 
-    def look(self, x, y, t, n):
-        dx = (x - self.cx) / self.eye_w
-        dy = (y - self.cy) / self.eye_h
+    self.iris_x += (want_x - self.iris_x) * speed
+    self.iris_y += (want_y - self.iris_y) * speed
 
-        if abs(dx) > 1 or abs(dy) > 1 - dx * dx:
-            value = 0.28 + (n - 0.5) * 0.16
-            if y < self.cy + 6:
-                return value, 1
-            return value, 0
 
-        if abs(dy) > 0.85 * (1 - dx * dx):
-            return 0.95, 1
+     def look(self, x, y, t, n):
+    dx = (x - self.cx) / self.eye_w
+    dy = (y - self.cy) / self.eye_h
 
-        dist = math.hypot(x - self.iris_x, y - self.iris_y)
-        if dist < 4:
-            return 0.0, 2
-        if dist < 5.5:
-            return 0.25, 2
-        if dist < 11:
-            angle = math.atan2(y - self.iris_y, x - self.iris_x)
-            return 0.55 + 0.35 * abs(math.sin(angle * 8 + t)), 2
-        return 0.55 + (n - 0.5) * 0.2, 1
+    eye_curve = math.sqrt(max(0.0, 1 - dx * dx))
 
-    def draw(self, surface):
-        t = pygame.time.get_ticks() / 1000
+    if abs(dx) > 1 or abs(dy) > eye_curve:
+        value = 0.28 + (n - 0.5) * 0.16
+        return value, 1
+
+    if abs(dy) > eye_curve * 0.82:
+        return 0.98, 1
+
+    dist = math.hypot(x - self.iris_x, y - self.iris_y)
+
+    if dist < 4:
+        return 0.0, 2
+
+    if dist < 5.5:
+        return 0.25, 2
+
+    if dist < 11:
+        angle = math.atan2(y - self.iris_y, x - self.iris_x)
+        return 0.55 + 0.35 * abs(math.sin(angle * 8 + t)), 2
+
+    return 0.55 + (n - 0.5) * 0.2, 1
+
+
+     def draw(self, surface):
+    t = pygame.time.get_ticks() / 1000
+        glow_radius = 180
+       glow_surface = pygame.Surface((glow_radius * 2, glow_radius * 2), pygame.SRCALPHA)
+
+         for r in range(glow_radius, 0, -4):
+    alpha = int(40 * (1 - r / glow_radius))
+    pygame.draw.circle(
+        glow_surface,
+        (255, 120, 40, alpha),
+        (glow_radius, glow_radius),
+        r
+    )
+
+     surface.blit(
+    glow_surface,
+    (
+        int(self.iris_x * self.cell - glow_radius),
+        int(self.iris_y * self.cell - glow_radius)
+    )
+)
         for y in range(self.rows):
             for x in range(self.cols):
                 n = self.noise[y][x]
@@ -154,8 +185,6 @@ low_h = height // scale
 temple_floor = int(low_h * 0.62)
 
 low_surface = pygame.Surface((low_w, low_h))
-
-
 def scaled(points):
     return [(fx * low_w, fy * low_h) for fx, fy in points]
 
@@ -1608,7 +1637,8 @@ class Archer:
         if target is not None:
             self.facing_left = target.x <= self.x
             muzzle_x = self.x - 18 if self.facing_left else self.x + 18
-            arrows.append(Arrow(muzzle_x, self.y - 4, target, self.damage))
+          arrows.append(Arrow(muzzle_x, self.y - 4, target, self.damage))
+arrow_sound.play()
             self.timer = self.cooldown
 
     def draw(self, surface, font, selected=False):
@@ -1645,6 +1675,7 @@ class Game:
     def reset(self):
         self.state = "playing"
         self.base = Base()
+        self.shake = 0
         self.map.reset_perches()
         self.enemies = []
         self.archers = []
@@ -1714,6 +1745,7 @@ class Game:
         survivors = []
         for enemy in self.enemies:
             if enemy.is_dead():
+                 explosion_sound.play()
                 self.funds += enemy.reward
                 self.kills += 1
                 self.killstreak += 1
@@ -1731,7 +1763,8 @@ class Game:
 
         self.collect_dead_enemies()
         self.killstreak = 0
-        self.flash = 0.24
+        self.flash = 0.45
+        self.shake = 25
         self.say("DIVINE VOLLEY RELEASED")
 
     def handle_click(self, pos):
@@ -1817,6 +1850,7 @@ class Game:
         for enemy in self.enemies:
             enemy.update(dt, self.base, self.map)
             if enemy.reached_base(self.base):
+                self.shake = 15
                 self.base.take_damage(enemy.damage)
                 self.killstreak = 0
                 self.say(f"FORTRESS HIT  -{enemy.damage} HP")
@@ -1907,20 +1941,29 @@ class Game:
 
     def draw(self, surface, t, dt):
         hp_ratio = self.base.health / self.base.max_health
+        offset_x = 0
+offset_y = 0
+
+if self.shake > 0:
+    offset_x = random.randint(-int(self.shake), int(self.shake))
+    offset_y = random.randint(-int(self.shake), int(self.shake))
+    self.shake *= 0.85
+    game_surface = pygame.Surface((width, height))
         self.map.draw_backdrop(surface, t, dt, self.killstreak, KILLSTREAK_NEEDED, hp_ratio, self.wave_active)
 
         if self.state == "playing":
-            self.map.draw_perch_hints(surface, pygame.mouse.get_pos(), t, self.funds >= ARCHER_COST)
+            self.map.draw_perch_hints(game_surface, pygame.mouse.get_pos(), t, self.funds >= ARCHER_COST)
 
-        self.base.draw_health_bar(surface)
+        self.base.draw_health_bar(game_surface)
         for archer in self.archers:
-            archer.draw(surface, self.footer_font, archer is self.selected)
+            archer.draw(game_surface, self.footer_font, archer is self.selected)
         for enemy in self.enemies:
             enemy.draw(surface)
         for arrow in self.arrows:
-            arrow.draw(surface)
+            arrow.draw(game_surface)
 
-        self.map.draw_foreground(surface, t, dt, self.wave_active, self.flash)
+        self.map.draw_foreground(game_surface, t, dt, self.wave_active, self.flash)
+        surface.blit(game_surface, (offset_x, offset_y))
         self.draw_hud(surface)
 
         if self.flash > 0:
@@ -1929,16 +1972,16 @@ class Game:
             surface.blit(overlay, (0, 0))
 
         if self.state == "paused":
-            self.dim_screen(surface)
-            self.draw_text_center(surface, "PAUSED", self.big_font, PARCHMENT, height // 2 - 15)
+            self.dim_screen(game_surface)
+            self.draw_text_center(game_surface, "PAUSED", self.big_font, PARCHMENT, height // 2 - 15)
             self.draw_text_center(surface, "PRESS P TO RESUME", self.banner_font, GOLD, height // 2 + 44)
 
         elif self.state == "game over":
             self.dim_screen(surface)
             self.draw_text_center(surface, "THE FORTRESS HAS FALLEN", self.big_font, RED, height // 2 - 35)
-            self.draw_text_center(surface, f"WAVE {self.wave}  |  KILLS {self.kills}",
+            self.draw_text_center(game_surface, f"WAVE {self.wave}  |  KILLS {self.kills}",
                                   self.banner_font, PARCHMENT, height // 2 + 24)
-            self.draw_text_center(surface, "PRESS R TO RESTART  |  ESC FOR MENU",
+            self.draw_text_center(game_surface, "PRESS R TO RESTART  |  ESC FOR MENU",
                                   self.banner_font, GOLD, height // 2 + 68)
 
     def dim_screen(self, surface):
@@ -2025,8 +2068,9 @@ while running:
         elif state == "menu":
             if event.type == pygame.MOUSEMOTION:
                 for i, item in enumerate(items):
-                    if item.rect.collidepoint(event.pos):
-                        selected = i
+                   if item.rect.collidepoint(event.pos) and  selected != i:
+    click_sound.play()
+    selected = i
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 for item in items:
                     if item.rect.collidepoint(event.pos):
